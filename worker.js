@@ -89,6 +89,32 @@ export function validateOpenApiDoc(doc) {
   };
 }
 
+const MAX_RESPONSE_BYTES = 524288;
+
+async function readBoundedText(res, maxBytes = MAX_RESPONSE_BYTES) {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let out = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("response_too_large");
+      }
+      out += decoder.decode(value, { stream: true });
+    }
+    out += decoder.decode();
+    return out;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function safeFetch(url, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -104,7 +130,8 @@ async function safeFetch(url, options = {}) {
       },
     });
     const latency_ms = Date.now() - start;
-    return { ok: true, status: res.status, latency_ms, res };
+    const text = await readBoundedText(res);
+    return { ok: true, status: res.status, latency_ms, text };
   } catch (err) {
     return { ok: false, error: err?.name === "AbortError" ? "timeout" : String(err?.message || err), latency_ms: Date.now() - start };
   } finally {
@@ -179,9 +206,7 @@ export async function handleCertify(body) {
   } else {
     const r = await safeFetch(healthCheck.url);
     if (r.ok && r.status >= 200 && r.status < 300) {
-      let bodyText = "";
-      try { bodyText = await r.res.text(); } catch { bodyText = ""; }
-      checks.health = { pass: true, status: r.status, latency_ms: r.latency_ms, url: healthCheck.url, secrets_found: scanSecrets(bodyText).length };
+      checks.health = { pass: true, status: r.status, latency_ms: r.latency_ms, url: healthCheck.url, secrets_found: scanSecrets(r.text).length };
       score += 25;
     } else {
       checks.health = { pass: false, status: r.status || null, error: r.error || `http_${r.status}`, latency_ms: r.latency_ms };
@@ -197,7 +222,7 @@ export async function handleCertify(body) {
     const r = await safeFetch(oaCheck.url);
     if (r.ok && r.status === 200) {
       try {
-        const doc = await r.res.json();
+        const doc = JSON.parse(r.text);
         const v = validateOpenApiDoc(doc);
         checks.openapi = { pass: v.ok, ...v, url: oaCheck.url };
         if (v.ok) score += 25;
@@ -217,8 +242,7 @@ export async function handleCertify(body) {
     } else {
       const r = await safeFetch(edCheck.url);
       if (r.ok && r.status === 200) {
-        const txt = await r.res.text();
-        const hasEd = /ed25519|pubkey|public_key|signature/i.test(txt);
+        const hasEd = /ed25519|pubkey|public_key|signature/i.test(r.text);
         checks.ed25519 = { pass: hasEd, status: r.status, url: edCheck.url };
         if (hasEd) score += 20;
       } else {
