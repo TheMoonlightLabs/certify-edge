@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>certify-edge — Automated Artifact Certification</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; background: #0d1117; color: #e6edf3; }
+    h1 { color: #58a6ff; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    input, button { padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; }
+    button { background: #238636; border-color: #2ea043; cursor: pointer; font-weight: 600; }
+    pre { background: #0d1117; padding: 1rem; border-radius: 6px; overflow-x: auto; border: 1px solid #30363d; }
+  </style>
+</head>
+<body>
+  <h1>certify-edge</h1>
+  <p>Automated artifact certification: <code>/health</code>, OpenAPI 3.x, Ed25519 signing specs, License/SBOM, and secret-scan.</p>
+  <div class="card">
+    <label>Worker Base URL: <input id="url" type="url" value="https://an-cora-certify-edge.moonlightlabs.workers.dev" style="width: 60%" /></label>
+    <button onclick="runCertify()">Certify</button>
+  </div>
+  <pre id="out">Click Certify to run live checks...</pre>
+  <script>
+    async function runCertify() {
+      const out = document.getElementById("out");
+      out.textContent = "Running certification...";
+      try {
+        const res = await fetch("https://an-cora-certify-edge.moonlightlabs.workers.dev/api/certify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: document.getElementById("url").value })
+        });
+        out.textContent = JSON.stringify(await res.json(), null, 2);
+      } catch (e) {
+        out.textContent = "Error: " + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
