@@ -1,0 +1,10 @@
+{
+  "name": "certify-edge",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Automated artifact certification on Cloudflare Workers (/health, OpenAPI 3.x, Ed25519, License/SBOM, Secret Scan)",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  }
+}
